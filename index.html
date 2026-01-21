@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>營養挑戰賽：精誠所至．金「食」胃開！</title>
+    <style>
+        :root { --bg: #4b3832; --card: #f5f5dc; --brown: #8d6e63; --dark: #3e2723; --success: #2d6a4f; --alert: #d00000; }
+        * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+        body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--dark); }
+        .container { height: 100vh; display: flex; justify-content: center; align-items: center; padding: 20px; }
+        .card { background: var(--card); padding: 25px; border-radius: 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.4); max-width: 600px; width: 100%; text-align: center; display: none; max-height: 92vh; overflow-y: auto; border: 2px solid var(--brown); }
+        .card.active { display: block; animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; } }
+        .slot-machine { font-size: 1.3rem; font-weight: bold; height: 60px; overflow: hidden; border: 2px solid var(--brown); border-radius: 10px; background: #fff; margin: 20px 0; display: flex; align-items: center; justify-content: center; color: var(--brown); }
+        .slot-text { animation: scrollText 0.1s infinite linear; }
+        @keyframes scrollText { 0% { transform: translateY(50%); } 100% { transform: translateY(-50%); } }
+        input { width: 85%; padding: 12px; margin: 10px 0; border: 2px solid var(--brown); border-radius: 12px; }
+        button { background: var(--brown); color: white; border: none; padding: 14px 30px; border-radius: 50px; font-size: 1.1rem; font-weight: bold; cursor: pointer; transition: 0.3s; margin: 10px 5px; width: 80%; }
+        button:hover { background: var(--dark); }
+        .grid-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(115px, 1fr)); gap: 10px; margin: 15px 0; }
+        .option-item { padding: 10px; border: 1.5px solid var(--brown); border-radius: 12px; cursor: pointer; font-size: 0.85rem; background: #fffdfa; }
+        .option-item.selected { background: var(--brown); color: white; }
+        .price-tag { display: block; color: #a1887f; font-weight: bold; font-size: 0.75rem; }
+        .summary-box { background: #fff; padding: 15px; border-radius: 15px; border: 1px solid var(--brown); text-align: left; margin-bottom: 10px; }
+        .stat-line { display: flex; justify-content: space-between; margin-bottom: 5px; border-bottom: 1px dashed #ddd; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card active" id="step0">
+        <h1>精誠所至．金「食」胃開！</h1>
+        <p style="font-weight: bold; color: var(--brown);">🎮 營養挑戰小遊戲</p>
+        <button onclick="go(1)">開始挑戰</button>
+    </div>
+    <div class="card" id="step1">
+        <h2>挑戰者登錄</h2>
+        <input type="text" id="uClass" placeholder="班級 (如: 701)">
+        <input type="number" id="uNo" placeholder="座號">
+        <input type="text" id="uName" placeholder="姓名">
+        <button onclick="startMission()">啟動隨機任務</button>
+    </div>
+    <div class="card" id="step2">
+        <h2>🎰 任務抽取中...</h2>
+        <div class="slot-machine"><div id="slot-content" class="slot-text">分析數據中...</div></div>
+        <div id="m-final" style="display:none; background:#efebe9; padding:15px; border-radius:15px; margin-bottom:15px; text-align:left;"></div>
+        <button id="m-btn" style="display:none;" onclick="go(3)">進入點餐</button>
+    </div>
+    <div class="card" id="step3"><h2>🍱 主餐 (1-2項)</h2><div class="grid-options" id="main-list"></div><button onclick="go(4)">選飲料</button></div>
+    <div class="card" id="step4"><h2>🍹 飲料</h2><div class="grid-options" id="drink-list"></div><button onclick="go(5)">選點心</button></div>
+    <div class="card" id="step5"><h2>🍩 點心 (1-2項)</h2><div class="grid-options" id="snack-list"></div><button onclick="check()">提交判定</button></div>
+    <div class="card" id="step6">
+        <h2 style="color:var(--alert)">❌ 挑戰失敗</h2>
+        <div class="summary-box" id="fail-info"></div>
+        <button onclick="reset()">再選一次</button>
+    </div>
+    <div class="card" id="step7">
+        <h2 style="color:var(--success)">🏆 恭喜過關！</h2>
+        <div id="win-info" style="text-align:left; background:#fff; padding:15px; border-radius:15px; border:1px solid var(--brown);"></div>
+        <button id="send-btn" onclick="send()">送出紀錄並完成</button>
+    </div>
+    <div class="card" id="step8"><h2>✨ 紀錄已儲存</h2><p>祝你吃的健康愉快！</p><button onclick="location.reload()">回首頁</button></div>
+</div>
+
+<script>
+    const scriptURL = 'https://script.google.com/macros/s/AKfycbxoeh6ej-lKgG5gvaUR5yn0Gf3FYjM5PYankBEcYkVwdMEhxWUxpzKbwI6eryWWZxQB/exec';
+    // [熱量, 鈉, 反式, 蛋白, 碳水, 糖, 價格]
+    const foods = {
+        main: {"肉燥飯":[550,600,0.1,12,75,5,45], "越南河粉":[450,1500,0,18,60,4,110], "義大利麵":[650,800,0.2,20,85,6,150], "鍋貼(10顆)":[650,700,0.2,20,70,2,70], "牛肉麵":[700,2200,0.1,35,65,3,160], "雞腿便當":[850,1300,0,35,100,5,110]},
+        drink: {"無糖綠茶":[0,10,0,0,0,0,25], "微糖紅茶":[80,10,0,0,20,20,25], "珍珠奶茶":[550,80,0.5,3,85,60,65], "可樂":[140,20,0,0,35,35,30], "不喝":[0,0,0,0,0,0,0]},
+        snack: {"茶葉蛋":[75,200,0,7,1,0,15], "地瓜球":[300,100,0.6,1,40,10,35], "檸檬塔":[320,120,0.4,3,45,25,85], "無糖優格":[80,60,0,8,6,4,45]}
+    };
+    const missions = [
+        {t:"媽媽給你150元，請選健康晚餐組合！", f: s => s.pri <= 150},
+        {t:"每餐熱量不得超過900大卡！", f: s => s.cal <= 900},
+        {t:"健身教練建議每餐攝取至少30g蛋白質！", f: s => s.pro >= 30},
+        {t:"明天拍畢業照，避開高鈉地雷(<800mg)！", f: s => s.sod < 800},
+        {t:"選出抗誘惑點心組合(糖分 < 15g)！", f: s => s.sug < 15}
+    ];
+    let curM = null, tries = 1, sel = {main:[], drink:"不喝", snack:[]};
+
+    function go(n) { document.querySelectorAll('.card').forEach(c=>c.classList.remove('active')); document.getElementById('step'+n).classList.add('active'); }
+    
+    function startMission() {
+        if(!document.getElementById('uName').value) return alert("請填資料");
+        go(2);
+        setTimeout(() => {
+            document.getElementById('slot-content').classList.remove('slot-text');
+            curM = missions[Math.floor(Math.random()*missions.length)];
+            document.getElementById('slot-content').innerText = "任務抽取成功！";
+            document.getElementById('m-final').style.display = "block";
+            document.getElementById('m-final').innerHTML = `<b>任務內容：</b><br>${curM.t}`;
+            document.getElementById('m-btn').style.display = "inline-block";
+        }, 1500);
+    }
+
+    function init() {
+        const make = (id, data, type) => {
+            const el = document.getElementById(id);
+            Object.keys(data).forEach(n => {
+                const d = document.createElement('div');
+                d.className = 'option-item';
+                d.innerHTML = `${n}<span class="price-tag">$${data[n][6]}</span>`;
+                d.onclick = () => {
+                    if(type==='drink'){ sel.drink=n; el.querySelectorAll('.option-item').forEach(i=>i.classList.remove('selected')); d.classList.add('selected'); }
+                    else {
+                        if(sel[type].includes(n)){ sel[type]=sel[type].filter(i=>i!==n); d.classList.remove('selected'); }
+                        else if(sel[type].length < 2){ sel[type].push(n); d.classList.add('selected'); }
+                    }
+                };
+                el.appendChild(d);
+            });
+        };
+        make('main-list', foods.main, 'main');
+        make('drink-list', foods.drink, 'drink');
+        make('snack-list', foods.snack, 'snack');
+    }
+
+    function check() {
+        let s = {cal:0, sod:0, fat:0, pro:0, car:0, sug:0, pri:0};
+        const add = d => { s.cal+=d[0]; s.sod+=d[1]; s.fat+=d[2]; s.pro+=d[3]; s.car+=d[4]; s.sug+=d[5]; s.pri+=d[6]; };
+        sel.main.forEach(n=>add(foods.main[n]));
+        add(foods.drink[sel.drink]);
+        sel.snack.forEach(n=>add(foods.snack[n]));
+
+        if(curM.f(s)) {
+            document.getElementById('win-info').innerHTML = `<p>挑戰次數：${tries} 次</p><p>你的選擇非常完美！記得保持原型食物攝取，少油少鹽！</p>`;
+            go(7);
+        } else {
+            document.getElementById('fail-info').innerHTML = `
+                <div class="stat-line"><span>總熱量</span><span>${s.cal} kcal</span></div>
+                <div class="stat-line"><span>總鈉量</span><span>${s.sod} mg</span></div>
+                <div class="stat-line"><span>蛋白質</span><span>${s.pro} g</span></div>
+                <div class="stat-line"><span>總價格</span><span>$${s.pri}</span></div>
+                <p style="color:var(--alert)">任務不符合：${curM.t}</p>`;
+            go(6);
+        }
+    }
+
+    function reset() { tries++; sel.main=[]; sel.snack=[]; document.querySelectorAll('.option-item').forEach(i=>i.classList.remove('selected')); go(3); }
+
+    function send() {
+        const b = document.getElementById('send-btn'); b.disabled = true; b.innerText = "傳送中...";
+        const fd = new FormData();
+        fd.append('class', document.getElementById('uClass').value);
+        fd.append('no', document.getElementById('uNo').value);
+        fd.append('name', document.getElementById('uName').value);
+        fd.append('tries', tries);
+        fd.append('mission', curM.t);
+        fetch(scriptURL, {method:'POST', body:fd, mode:'no-cors'}).then(()=>go(8)).catch(()=>alert("傳送失敗"));
+    }
+    init();
+</script>
+</body>
+</html>
